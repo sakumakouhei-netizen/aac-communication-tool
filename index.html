@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>AAC コミュニケーションボード (最終版)</title>
+    <style>
+        /* ====================================
+           1. 全体レイアウトの修正 (100vhを使用)
+           ==================================== */
+        body, html {
+            margin: 0;
+            padding: 0;
+            height: 100vh; /* 画面の高さを確実に取得 */
+            overflow: hidden; 
+            font-family: 'Hiragino Sans', 'Meiryo', sans-serif;
+            display: flex;
+            flex-direction: column; 
+        }
+
+        /* ====================================
+           2. 入力バーエリア
+           ==================================== */
+        #input-bar {
+            flex-shrink: 0; 
+            padding: 10px;
+            background-color: #f0f0f0;
+            display: flex;
+            align-items: center;
+            border-bottom: 1px solid #ccc;
+        }
+
+        #phrase-input {
+            flex-grow: 1;
+            padding: 8px;
+            font-size: 1.2em;
+            border: 1px solid #ccc;
+            border-radius: 5px;
+            margin-right: 10px;
+        }
+
+        #register-button {
+            padding: 8px 15px;
+            font-size: 1.2em;
+            background-color: #007bff;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            flex-shrink: 0;
+            transition: background-color 0.1s;
+        }
+        #register-button:active {
+            background-color: #0056b3;
+        }
+
+        /* ====================================
+           3. カスタムフレーズエリア
+           ==================================== */
+        #custom-phrases-area {
+            flex-shrink: 0; 
+            height: 15vh;
+            padding: 10px;
+            overflow-x: auto; 
+            white-space: nowrap; 
+            background-color: #e8e8e8;
+            border-bottom: 1px solid #ccc;
+            display: flex;
+            align-items: center;
+        }
+
+        .custom-phrase-button {
+            display: inline-block;
+            padding: 10px 15px;
+            margin-right: 10px;
+            background-color: #FFC107; /* 目立つ黄色 */
+            color: black;
+            font-size: 1.5em;
+            font-weight: bold;
+            border-radius: 20px;
+            cursor: pointer;
+            user-select: none;
+            flex-shrink: 0; 
+            transition: filter 0.1s;
+        }
+
+        .custom-phrase-button:active {
+            filter: brightness(80%);
+        }
+
+        /* ====================================
+           4. メインボタンエリア (はい/いいえ)
+           ==================================== */
+        #main-buttons-area {
+            flex-grow: 1; 
+            display: flex;
+        }
+        
+        .aac-button {
+            flex: 1; 
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            color: white;
+            cursor: pointer;
+            user-select: none; 
+            transition: filter 0.1s; 
+            box-sizing: border-box;
+            padding: 10px;
+        }
+
+        #yesButton {
+            background-color: #66BB6A; /* 緑 */
+        }
+
+        #noButton {
+            background-color: #EF5350; /* 赤 */
+        }
+
+        .button-text {
+            font-size: 10vw; 
+            font-weight: 900;
+            text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.2); 
+        }
+
+        .icon {
+            font-size: 20vw; 
+            margin-bottom: 2vh; 
+            line-height: 1; 
+        }
+
+        .aac-button:active {
+            filter: brightness(110%); 
+        }
+        
+    </style>
+</head>
+<body>
+
+    <div id="input-bar">
+        <input type="text" id="phrase-input" placeholder="新しいフレーズを入力">
+        <button id="register-button">登録</button>
+    </div>
+
+    <div id="custom-phrases-area">
+        </div>
+
+    <div id="main-buttons-area">
+        <div id="yesButton" class="aac-button">
+            <span class="icon">✅</span>
+            <span class="button-text">はい</span>
+        </div>
+
+        <div id="noButton" class="aac-button">
+            <span class="icon">❌</span>
+            <span class="button-text">いいえ</span>
+        </div>
+    </div>
+
+    <script>
+        const phraseInput = document.getElementById('phrase-input');
+        const registerButton = document.getElementById('register-button');
+        const customPhrasesArea = document.getElementById('custom-phrases-area');
+        
+        const YES_TEXT = 'はい';
+        const NO_TEXT = 'いいえ';
+        const STORAGE_KEY = 'aacCustomPhrases'; 
+
+        let isSpeaking = false; 
+
+        // ------------------------------------
+        // 1. 音声読み上げ機能
+        // ------------------------------------
+
+        function speak(text) {
+            if (!('speechSynthesis' in window)) {
+                alert("お使いのブラウザは音声合成に対応していません。");
+                return;
+            }
+
+            window.speechSynthesis.cancel();
+            
+            const utterance = new SpeechSynthesisUtterance(text);
+            
+            // 🗣️ 日本語設定
+            utterance.lang = 'ja-JP';         
+            utterance.rate = 1.0;             
+            utterance.pitch = 1.0;            
+            
+            utterance.onstart = () => {
+                isSpeaking = true;
+            };
+
+            utterance.onend = () => {
+                isSpeaking = false;
+            };
+
+            window.speechSynthesis.speak(utterance);
+        }
+
+        // ------------------------------------
+        // 2. カスタムフレーズの管理機能 (保存/読み込み/追加/削除)
+        // ------------------------------------
+
+        function savePhrases() {
+            const currentPhrases = [];
+            document.querySelectorAll('.custom-phrase-button').forEach(button => {
+                currentPhrases.push(button.textContent);
+            });
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(currentPhrases));
+        }
+
+        // 新しいボタンを作成してカスタムエリアに追加する
+        function addPhraseButton(text) {
+            if (text.trim() === '') return;
+
+            const newButton = document.createElement('div');
+            newButton.textContent = text;
+            newButton.className = 'custom-phrase-button';
+            
+            let pressTimer; // 長押し時間を計測するタイマー
+            const LONG_PRESS_DURATION = 1000; // 1秒
+
+            // --- 長押し（長タッチ）による削除の検知 ---
+            
+            // 1. タッチ開始時 (指を置き始めたらタイマー開始)
+            newButton.addEventListener('touchstart', (e) => {
+                // 通常のクリックイベントが実行されないようにする（長押し削除を優先）
+                e.preventDefault(); 
+                
+                // 1秒後に削除を実行するタイマーをセット
+                pressTimer = setTimeout(() => {
+                    // 長押しが完了したら削除処理を実行
+                    if (confirm(`「${text}」を削除しますか？`)) {
+                        newButton.remove();
+                        savePhrases(); 
+                    }
+                    pressTimer = null; // 削除処理後はタイマーをクリア
+                }, LONG_PRESS_DURATION);
+                
+                // タッチされた時間を記録 (短押し判定用)
+                newButton.lastTouchTime = e.timeStamp;
+            }, { passive: false }); // preventDefaultを使うため passive: false に設定
+
+            // 2. 指を離した時 (タイマーが作動する前に離したら通常のタップと見なす)
+            newButton.addEventListener('touchend', (e) => {
+                const touchDuration = e.timeStamp - newButton.lastTouchTime;
+
+                // タイマーがまだ動いている（1秒経っていない）ならクリア
+                if (pressTimer) {
+                    clearTimeout(pressTimer); 
+                    pressTimer = null;
+                }
+                
+                // 1秒未満で指が離れた場合、通常のタップ（読み上げ）を実行
+                if (touchDuration < LONG_PRESS_DURATION) {
+                    speak(text);
+                }
+            });
+            // --- ここまで長押し検知 ---
+
+
+            // PCでのクリック/右クリックでの削除はそのまま残す
+            newButton.addEventListener('click', (e) => {
+                // 長押しイベントと競合しないように、念のためタイマーがない場合のみ実行
+                if (!pressTimer) {
+                    speak(text);
+                }
+            });
+
+            newButton.addEventListener('contextmenu', (e) => {
+                e.preventDefault(); 
+                if (confirm(`「${text}」を削除しますか？`)) {
+                    newButton.remove();
+                    savePhrases(); 
+                }
+            });
+
+            customPhrasesArea.appendChild(newButton);
+        }
+        
+        // 登録ボタンのクリックイベント
+        registerButton.addEventListener('click', () => {
+            const newPhrase = phraseInput.value.trim();
+            if (newPhrase) {
+                let exists = Array.from(document.querySelectorAll('.custom-phrase-button'))
+                                 .some(button => button.textContent === newPhrase);
+
+                if (!exists) {
+                    addPhraseButton(newPhrase);
+                    savePhrases(); 
+                }
+                phraseInput.value = ''; 
+            }
+        });
+
+        // ページのロード時に保存されたフレーズを読み込む
+        function loadPhrases() {
+            const savedData = localStorage.getItem(STORAGE_KEY);
+            if (savedData) {
+                try {
+                    const phrases = JSON.parse(savedData);
+                    phrases.forEach(phrase => {
+                        addPhraseButton(phrase);
+                    });
+                } catch (e) {
+                    console.error("保存データの解析エラー:", e);
+                }
+            }
+        }
+
+        // ------------------------------------
+        // 3. 初期設定とメインボタンイベント
+        // ------------------------------------
+
+        // メインボタンへのイベント設定
+        document.getElementById('yesButton').addEventListener('click', () => {
+            speak(YES_TEXT);
+        });
+
+        document.getElementById('noButton').addEventListener('click', () => {
+            speak(NO_TEXT);
+        });
+        
+        // ピンチズーム（二本指操作）を防止
+        document.addEventListener('touchstart', (e) => {
+            if (e.touches.length > 1) {
+                e.preventDefault();
+            }
+        }, { passive: false });
+        
+        // ページの初期化
+        loadPhrases();
+        
+    </script>
+</body>
+</html>
